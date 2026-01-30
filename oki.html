@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>- ICT Quiz Blaster</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: Arial, sans-serif; }
+        body { background: #1a1a1a; color: white; }
+        
+        /* NEW NAVIGATION STYLES */
+        nav {
+            background: #2d3748;
+            padding: 12px 0;
+            border-bottom: 2px solid #4a5568;
+        }
+        nav ul {
+            list-style: none;
+            text-align: center;
+        }
+        nav ul li a {
+            color: white;
+            text-decoration: none;
+            font-size: 18px;
+            padding: 8px 16px;
+            border-radius: 5px;
+            transition: background 0.3s ease;
+        }
+        nav ul li a:hover {
+            background: #4a5568;
+        }
+
+        #gameCanvas { background: #2d3748; display: block; margin: 20px auto; border: 2px solid #4a5568; }
+        #ui { text-align: center; margin: 10px 0; }
+        #score { font-size: 24px; margin-bottom: 10px; }
+        #questionPanel { display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #2d3748; padding: 25px; border-radius: 10px; box-shadow: 0 0 20px rgba(0,0,0,0.5); width: 80%; max-width: 500px; }
+        #question { font-size: 20px; margin-bottom: 15px; }
+        #answerInput { width: 100%; padding: 10px; font-size: 18px; margin-bottom: 15px; }
+        #submitBtn, #restartBtn { padding: 10px 20px; font-size: 18px; cursor: pointer; border: none; border-radius: 5px; }
+        #submitBtn { background: #38a169; color: white; margin-right: 10px; }
+        #restartBtn { background: #e53e3e; color: white; display: none; }
+    </style>
+</head>
+<body>
+    <!-- NEW NAVIGATION BAR -->
+    <nav>
+        <ul>
+            <li><a href="compe.html">Home</a></li>
+        </ul>
+    </nav>
+
+    <div id="ui">
+        <div id="score">Score: 0 | Targets Hit: 0</div>
+    </div>
+    <canvas id="gameCanvas" width="800" height="500"></canvas>
+    <div id="questionPanel">
+        <div id="question"></div>
+        <input type="text" id="answerInput" placeholder="Type your answer here...">
+        <button id="submitBtn">Submit Answer</button>
+        <button id="restartBtn" onclick="restartGame()">Restart Game</button>
+    </div>
+
+    <script>
+        // Game Setup
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const questionPanel = document.getElementById('questionPanel');
+        const questionEl = document.getElementById('question');
+        const answerInput = document.getElementById('answerInput');
+        const submitBtn = document.getElementById('submitBtn');
+        const restartBtn = document.getElementById('restartBtn');
+
+        // Game State
+        let score = 0;
+        let targetsHit = 0;
+        let gameActive = true;
+        let currentTarget = null;
+
+        // Player (Gun)
+        const player = { x: canvas.width / 2, y: canvas.height - 30, width: 40, height: 20 };
+
+        // Generate Random Speed for Targets (1-3 pixels per frame)
+        function getRandomSpeed() {
+            return (Math.random() * 2) + 1;
+        }
+
+        // Targets with MOVEMENT (random direction + edge bouncing)
+        const targets = [
+            { x: 100, y: 100, size: 30, color: '#f6ad55', vx: getRandomSpeed(), vy: getRandomSpeed(), question: { text: 'What type of tool uses compressed air?', correct: 'pneumatic' } },
+            { x: 300, y: 80, size: 30, color: '#63b3ed', vx: -getRandomSpeed(), vy: getRandomSpeed(), question: { text: 'Which law relates voltage, current, and resistance?', correct: 'ohms law' } },
+            { x: 500, y: 120, size: 30, color: '#f56565', vx: getRandomSpeed(), vy: -getRandomSpeed(), question: { text: 'RA 10627 addresses what issue?', correct: 'cyberbullying' } },
+            { x: 700, y: 90, size: 30, color: '#48bb78', vx: -getRandomSpeed(), vy: -getRandomSpeed(), question: { text: 'What does ICT stand for?', correct: 'information communications and technology' } },
+            { x: 200, y: 200, size: 30, color: '#9f7aea', vx: getRandomSpeed(), vy: getRandomSpeed(), question: { text: 'Which tool uses liquid pressure to operate?', correct: 'hydraulic' } },
+            { x: 600, y: 220, size: 30, color: '#ed8936', vx: -getRandomSpeed(), vy: getRandomSpeed(), question: { text: 'RA 8293 protects what?', correct: 'intellectual property' } },
+        ];
+
+        // Bullets
+        let bullets = [];
+
+        // Event Listeners
+        canvas.addEventListener('click', shoot);
+        submitBtn.addEventListener('click', checkAnswer);
+        window.addEventListener('mousemove', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            player.x = e.clientX - rect.left - player.width / 2;
+        });
+
+        // Draw Functions
+        function drawPlayer() {
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(player.x, player.y, player.width, player.height);
+        }
+
+        function drawTargets() {
+            targets.forEach(target => {
+                ctx.fillStyle = target.color;
+                ctx.beginPath();
+                ctx.arc(target.x, target.y, target.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+        }
+
+        function drawBullets() {
+            bullets.forEach(bullet => {
+                ctx.fillStyle = '#ffce56';
+                ctx.fillRect(bullet.x, bullet.y, bullet.width, bullet.height);
+            });
+        }
+
+        // Update Target Movement (bounce off canvas edges)
+        function updateTargets() {
+            targets.forEach(target => {
+                // Move target
+                target.x += target.vx;
+                target.y += target.vy;
+
+                // Bounce off left/right edges
+                if (target.x - target.size < 0 || target.x + target.size > canvas.width) {
+                    target.vx *= -1; // Reverse X direction
+                    // Add small speed variation on bounce
+                    target.vx *= (Math.random() * 0.5) + 0.8;
+                }
+
+                // Bounce off top/bottom edges
+                if (target.y - target.size < 0 || target.y + target.size > canvas.height - 50) {
+                    target.vy *= -1; // Reverse Y direction
+                    // Add small speed variation on bounce
+                    target.vy *= (Math.random() * 0.5) + 0.8;
+                }
+            });
+        }
+
+        // Game Logic
+        function shoot(e) {
+            if (!gameActive) return;
+            const rect = canvas.getBoundingClientRect();
+            const clickX = e.clientX - rect.left;
+            bullets.push({
+                x: player.x + player.width / 2 - 2,
+                y: player.y,
+                width: 4,
+                height: 10,
+                speed: -7
+            });
+        }
+
+        function updateBullets() {
+            bullets.forEach((bullet, index) => {
+                bullet.y += bullet.speed;
+                // Check collision with moving targets
+                targets.forEach((target, tIndex) => {
+                    const distX = bullet.x - target.x;
+                    const distY = bullet.y - target.y;
+                    const distance = Math.sqrt(distX * distX + distY * distY);
+                    if (distance < target.size + bullet.width) {
+                        // Hit target - show question
+                        currentTarget = target;
+                        showQuestion(target.question);
+                        bullets.splice(index, 1);
+                        targets.splice(tIndex, 1);
+                        targetsHit++;
+                        score += 10;
+                        updateScore();
+                    }
+                });
+                // Remove off-screen bullets
+                if (bullet.y < 0) bullets.splice(index, 1);
+            });
+        }
+
+        function showQuestion(questionData) {
+            questionEl.textContent = questionData.text;
+            answerInput.value = '';
+            questionPanel.style.display = 'block';
+        }
+
+        function checkAnswer() {
+            const userAnswer = answerInput.value.trim().toLowerCase();
+            if (userAnswer === currentTarget.question.correct) {
+                // Correct answer
+                questionPanel.style.display = 'none';
+                if (targets.length === 0) {
+                    alert(`You Win! Final Score: ${score}\nThat was tough!`);
+                    restartBtn.style.display = 'inline-block';
+                    gameActive = false;
+                }
+            } else {
+                // Wrong answer - restart
+                alert(`Wrong Answer! Correct Answer: ${currentTarget.question.correct}\nRestarting Game...`);
+                restartGame();
+            }
+        }
+
+        function updateScore() {
+            scoreEl.textContent = `Score: ${score} | Targets Hit: ${targetsHit}`;
+        }
+
+        function restartGame() {
+            score = 0;
+            targetsHit = 0;
+            gameActive = true;
+            bullets = [];
+            // Reset targets with new random movement
+            targets.length = 0;
+            targets.push(
+                { x: 100, y: 100, size: 30, color: '#f6ad55', vx: getRandomSpeed(), vy: getRandomSpeed(), question: { text: 'What type of tool uses compressed air?', correct: 'pneumatic' } },
+                { x: 300, y: 80, size: 30, color: '#63b3ed', vx: -getRandomSpeed(), vy: getRandomSpeed(), question: { text: 'Which law relates voltage, current, and resistance?', correct: 'ohms law' } },
+                { x: 500, y: 120, size: 30, color: '#f56565', vx: getRandomSpeed(), vy: -getRandomSpeed(), question: { text: 'RA 10627 addresses what issue?', correct: 'cyberbullying' } },
+                { x: 700, y: 90, size: 30, color: '#48bb78', vx: -getRandomSpeed(), vy: -getRandomSpeed(), question: { text: 'What does ICT stand for?', correct: 'information communications and technology' } },
+                { x: 200, y: 200, size: 30, color: '#9f7aea', vx: getRandomSpeed(), vy: getRandomSpeed(), question: { text: 'Which tool uses liquid pressure to operate?', correct: 'hydraulic' } },
+                { x: 600, y: 220, size: 30, color: '#ed8936', vx: -getRandomSpeed(), vy: getRandomSpeed(), question: { text: 'RA 8293 protects what?', correct: 'intellectual property' } },
+            );
+            questionPanel.style.display = 'none';
+            restartBtn.style.display = 'none';
+            updateScore();
+        }
+
+        // Game Loop
+        function gameLoop() {
+            if (!gameActive) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawPlayer();
+            updateTargets(); // Update target positions first
+            drawTargets();
+            drawBullets();
+            updateBullets();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Start Game
+        gameLoop();
+    </script>
+</body>
+</html>
